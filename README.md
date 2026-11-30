@@ -91,4 +91,4 @@ just run   # Build the site and start a LAN-accessible server on port 8000
 
 ## 📄 License
 
-Licensed under the [Apache License 2.0](LICENSE).
+Licensed under the [GNU Affero General Public License v3.0](LICENSE).
