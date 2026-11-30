@@ -1,2 +1,6 @@
+// Kohaku design tokens (vendored submodule). Loads first so every theme
+// lands on :root / html[data-theme] before component styles.
+@use "kohaku/sass/tokens";
+
 @use "base/reset";
 @use "base/default";

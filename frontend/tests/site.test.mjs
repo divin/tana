@@ -12,7 +12,7 @@ test("Zola generates the accessible Tana page, module script, and Sass styleshee
     readFile(new URL("images/tana-header.png", publicDir)),
   ]);
 
-  assert.match(html, /<html lang="en" data-theme="dark">/);
+  assert.match(html, /<html lang="en" data-theme="coal">/);
   assert.match(html, /<title>Tana — Watched media<\/title>/);
   assert.match(html, /<h1>Watched media<\/h1>/);
   assert.match(html, /href="\/main\.css"/);
@@ -23,7 +23,7 @@ test("Zola generates the accessible Tana page, module script, and Sass styleshee
   assert.match(html, /<option value="started">Started<\/option>/);
   assert.match(html, /id="activity-grid"/);
   assert.match(html, /id="theme-select"/);
-  assert.match(html, /<option value="rose">Rose<\/option>/);
+  assert.match(html, /<option value="dusk">Dusk<\/option>/);
   assert.match(html, /aria-live="polite"/);
   assert.match(css, /system-ui/);
   assert.match(css, /media-card-no-poster/);
@@ -34,9 +34,9 @@ test("Zola generates the accessible Tana page, module script, and Sass styleshee
   assert.match(css, /\.filter-field\{display:grid;width:100%;min-width:0/);
   assert.match(css, /@supports \(-webkit-touch-callout: none\)/);
   assert.match(css, /@media \(max-width: 480px\)/);
-  assert.match(css, /html\[data-theme=dark\]/);
-  assert.match(css, /html\[data-theme=green\]/);
-  assert.match(css, /html\[data-theme=rose\]/);
+  assert.match(css, /html\[data-theme=paper\]/);
+  assert.match(css, /html\[data-theme=dusk\]/);
+  assert.match(css, /html\[data-theme=coal\]/);
   assert.match(css, /\.activity-legend \.activity-cell\{display:block\}/);
   assert.doesNotMatch(css, /td\.activity-cell\{[^}]*display:block/);
   assert.match(script, /createTracker/);

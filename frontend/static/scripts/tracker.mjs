@@ -1,7 +1,7 @@
 const PAGE_SIZE = 50;
 const DEFAULT_TIME_ZONE = "UTC";
-const DEFAULT_THEME = "dark";
-const THEMES = new Set(["light", "dark", "green", "rose"]);
+const DEFAULT_THEME = "coal";
+const THEMES = new Set(["paper", "dusk", "coal"]);
 const THEME_STORAGE_KEY = "tana-theme";
 
 function element(document, tag, className, text) {
@@ -541,7 +541,7 @@ export function createTracker({
   }
 
   function applyTheme(theme, persist = true) {
-    const selected = THEMES.has(theme) ? theme : "light";
+    const selected = THEMES.has(theme) ? theme : DEFAULT_THEME;
     state.theme = selected;
     refs.theme.value = selected;
     document.documentElement.setAttribute("data-theme", selected);

@@ -94,7 +94,7 @@ class FakeDocument {
     this.elements = new Map(ELEMENT_IDS.map((id) => [id, new FakeElement()]));
     this.documentElement = new FakeElement("html");
     this.getElementById("kind-filter").value = "all";
-    this.getElementById("theme-select").value = "light";
+    this.getElementById("theme-select").value = "paper";
     this.getElementById("media-loading").hidden = true;
     this.getElementById("stats-loading").hidden = true;
     this.getElementById("empty-state").hidden = true;
@@ -242,8 +242,8 @@ test("initial load requests config, all-time stats, media defaults, and sync sta
   ]));
   assert.equal(document.getElementById("media-list").children.length, 1);
   assert.equal(document.getElementById("stat-movies").textContent, "1");
-  assert.equal(document.documentElement.attributes["data-theme"], "dark");
-  assert.equal(document.getElementById("theme-select").value, "dark");
+  assert.equal(document.documentElement.attributes["data-theme"], "coal");
+  assert.equal(document.getElementById("theme-select").value, "coal");
   assert.equal(document.getElementById("activity-grid").children[0].children.length, 1);
   assert.equal(document.getElementById("activity-grid").children[0].children[0].children.length, 54);
   assert.equal(document.getElementById("activity-grid").children[1].children.length, 7);
@@ -271,7 +271,7 @@ test("activity heatmap includes zero days and applies fixed intensity levels", a
 
 test("saved theme is restored and theme changes persist", async () => {
   const fake = createDefaultFetch();
-  const values = new Map([["tana-theme", "rose"]]);
+  const values = new Map([["tana-theme", "dusk"]]);
   const storage = {
     getItem(key) { return values.get(key) ?? null; },
     setItem(key, value) { values.set(key, value); },
@@ -279,12 +279,12 @@ test("saved theme is restored and theme changes persist", async () => {
   const { document, tracker } = createHarness(fake.handler, { storage });
   await tracker.start();
 
-  assert.equal(document.documentElement.attributes["data-theme"], "rose");
-  assert.equal(document.getElementById("theme-select").value, "rose");
-  document.getElementById("theme-select").value = "dark";
+  assert.equal(document.documentElement.attributes["data-theme"], "dusk");
+  assert.equal(document.getElementById("theme-select").value, "dusk");
+  document.getElementById("theme-select").value = "paper";
   document.getElementById("theme-select").dispatch("change");
-  assert.equal(document.documentElement.attributes["data-theme"], "dark");
-  assert.equal(values.get("tana-theme"), "dark");
+  assert.equal(document.documentElement.attributes["data-theme"], "paper");
+  assert.equal(values.get("tana-theme"), "paper");
 });
 
 test("media cards safely render titles, posters, IMDb links, and rewatch labels", async () => {
