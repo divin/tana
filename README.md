@@ -88,3 +88,7 @@ just run   # Build the site and start a LAN-accessible server on port 8000
 ```
 
 `just run` stores its database and posters in the ignored `.local-data/` directory and leaves the production `/data` path untouched. Remove `.local-data/` to discard the test copy.
+
+## 📄 License
+
+Licensed under the [Apache License 2.0](LICENSE).
