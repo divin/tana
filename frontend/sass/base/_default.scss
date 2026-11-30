@@ -26,6 +26,11 @@
     --activity-2: color-mix(in srgb, var(--accent) 55%, var(--surface));
     --activity-3: color-mix(in srgb, var(--accent) 80%, var(--surface));
     --activity-4: var(--accent);
+
+    // Typography (kohaku token layer defines the font stacks).
+    font-family: var(--font-sans);
+    font-synthesis: none;
+    text-rendering: optimizeLegibility;
 }
 body {
   min-width: 320px;
