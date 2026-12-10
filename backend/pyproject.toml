@@ -1,6 +1,6 @@
 [project]
 name = "tana"
-version = "3.1.0"
+version = "3.1.1"
 description = "A Jellyfin watch-history tracker"
 readme = "README.md"
 authors = [
