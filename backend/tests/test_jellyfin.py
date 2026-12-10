@@ -11,6 +11,7 @@ from tana.config import Settings
 from tana.jellyfin import (
     MAX_POSTER_BYTES,
     JellyfinClient,
+    JellyfinNotFoundError,
     JellyfinResponseError,
     JellyfinTransportError,
 )
@@ -299,6 +300,55 @@ async def test_poster_request_uses_verified_auth_and_image_parameters() -> None:
     assert request.url.params["tag"] == "primary tag"
     assert request.headers["Accept"] == "image/*"
     assert 'Token="unit-test-key"' in request.headers["Authorization"]
+
+
+@pytest.mark.asyncio
+async def test_poster_stale_tag_retries_without_tag() -> None:
+    """A 404 for the stored image tag means Jellyfin's artwork changed; the
+    untagged retry serves the item's current primary image."""
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        if "tag" in request.url.params:
+            return httpx.Response(404, text="no such image tag")
+        return httpx.Response(
+            200, headers={"Content-Type": "image/jpeg"}, content=b"jpeg-data"
+        )
+
+    client = client_for(handler)
+    try:
+        image = await client.fetch_primary_poster(MOVIE_ID, "stale-tag")
+    finally:
+        await client.close()
+
+    assert image == b"jpeg-data"
+    assert len(requests) == 2
+    assert requests[0].url.params["tag"] == "stale-tag"
+    assert "tag" not in requests[1].url.params
+
+
+@pytest.mark.asyncio
+async def test_poster_missing_image_raises_not_found_without_transport_retries() -> (
+    None
+):
+    """404 even without a tag: the item has no primary image (e.g. deleted).
+    That is definitive — no transport-style retry loop."""
+    calls = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return httpx.Response(404, text="not found")
+
+    client = client_for(handler)
+    try:
+        with pytest.raises(JellyfinNotFoundError):
+            await client.fetch_primary_poster(MOVIE_ID, "any-tag")
+    finally:
+        await client.close()
+
+    assert calls == 2  # one tagged attempt, one untagged retry
 
 
 @pytest.mark.asyncio

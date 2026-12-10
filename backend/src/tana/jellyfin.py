@@ -41,6 +41,15 @@ class JellyfinForbiddenError(JellyfinTransportError):
     """Jellyfin rejected the request with HTTP 403 (e.g. a non-admin key)."""
 
 
+class JellyfinNotFoundError(JellyfinTransportError):
+    """Jellyfin returned HTTP 404 — the item or image does not exist.
+
+    Unlike transport failures this is definitive, not transient: retrying the
+    same request cannot succeed, so callers use it to decide between
+    "served from cache" and "permanently unavailable".
+    """
+
+
 class JellyfinResponseError(JellyfinError):
     """Jellyfin returned data that violates the documented response contract."""
 
@@ -473,7 +482,14 @@ class JellyfinClient:
             except (httpx.TimeoutException, httpx.NetworkError):
                 pass
             except httpx.HTTPStatusError as error:
-                raise self._status_error(error.response.status_code) from None
+                status_code = error.response.status_code
+                if status_code == 404 and "tag" in params:
+                    # The stored image tag is stale (Jellyfin changed the
+                    # artwork). The tag is only a cache-buster: retry once
+                    # without it, which serves the item's current primary image.
+                    params.pop("tag")
+                    continue
+                raise self._status_error(status_code) from None
             finally:
                 if response is not None:
                     await response.aclose()
@@ -539,6 +555,8 @@ class JellyfinClient:
             return JellyfinForbiddenError(
                 "Jellyfin returned HTTP 403; check API key permissions"
             )
+        if status_code == 404:
+            return JellyfinNotFoundError("Jellyfin returned HTTP 404")
         return JellyfinTransportError(f"Jellyfin returned HTTP {status_code}")
 
     @staticmethod

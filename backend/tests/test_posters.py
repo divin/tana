@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
@@ -13,7 +14,7 @@ from pydantic import SecretStr
 from tana import app as app_module
 from tana.app import create_app
 from tana.config import Settings
-from tana.jellyfin import JellyfinError
+from tana.jellyfin import JellyfinError, JellyfinNotFoundError
 from tana.models import PosterCache, WatchedItem
 from tana.posters import normalize_jpeg, poster_filename
 
@@ -104,6 +105,61 @@ async def seed_series(app, series_tag: str = "series-primary-v1") -> None:
             ]
         )
         await session.commit()
+
+
+@pytest.mark.asyncio
+async def test_poster_of_deleted_item_is_negative_cached(tmp_path, monkeypatch) -> None:
+    """Jellyfin 404s even without a tag (item deleted): remember the failure
+    for 24h so repeat dashboard loads stop re-asking Jellyfin."""
+    fake = FakePosterClient(
+        settings(), [JellyfinNotFoundError("Jellyfin returned HTTP 404")]
+    )
+    app = make_app(tmp_path, monkeypatch, fake)
+
+    async with app.router.lifespan_context(app):
+        await seed_movie(app)
+        async with AsyncClient(
+            transport=ASGITransport(app=app), base_url="http://test"
+        ) as client:
+            first = await client.get(f"/api/posters/{MOVIE_ID}.jpg")
+            second = await client.get(f"/api/posters/{MOVIE_ID}.jpg")
+
+    assert first.status_code == 404
+    assert second.status_code == 404
+    assert len(fake.calls) == 1  # second load served from the negative cache
+
+
+@pytest.mark.asyncio
+async def test_poster_negative_cache_expires_after_24h(tmp_path, monkeypatch) -> None:
+    fake = FakePosterClient(
+        settings(),
+        [
+            JellyfinNotFoundError("Jellyfin returned HTTP 404"),
+            JellyfinNotFoundError("Jellyfin returned HTTP 404"),
+        ],
+    )
+    app = make_app(tmp_path, monkeypatch, fake)
+
+    async with app.router.lifespan_context(app):
+        await seed_movie(app)
+        async with AsyncClient(
+            transport=ASGITransport(app=app), base_url="http://test"
+        ) as client:
+            first = await client.get(f"/api/posters/{MOVIE_ID}.jpg")
+
+        # age the marker past the TTL
+        poster_service = app.state.poster_service
+        marked_at = datetime.now(UTC) - timedelta(hours=25)
+        poster_service._missing[MOVIE_ID] = marked_at
+
+        async with AsyncClient(
+            transport=ASGITransport(app=app), base_url="http://test"
+        ) as client:
+            second = await client.get(f"/api/posters/{MOVIE_ID}.jpg")
+
+    assert first.status_code == 404
+    assert second.status_code == 404
+    assert len(fake.calls) == 2  # marker expired: Jellyfin asked again
 
 
 def make_app(tmp_path: Path, monkeypatch, fake_client: FakePosterClient):

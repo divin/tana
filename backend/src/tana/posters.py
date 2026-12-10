@@ -3,7 +3,8 @@ from __future__ import annotations
 import asyncio
 import os
 import tempfile
-from datetime import UTC, datetime
+from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
@@ -13,11 +14,12 @@ from PIL import Image, UnidentifiedImageError
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from tana.jellyfin import JellyfinClient, JellyfinError
+from tana.jellyfin import JellyfinClient, JellyfinError, JellyfinNotFoundError
 from tana.models import PosterCache, WatchedItem
 
 MAX_IMAGE_PIXELS = 20_000_000
 MAX_POSTER_DIMENSIONS = (400, 600)
+MISSING_TTL = timedelta(hours=24)
 
 
 class PosterError(RuntimeError):
@@ -117,10 +119,23 @@ def _atomic_write(path: Path, data: bytes) -> None:
 
 
 class PosterService:
-    def __init__(self, jellyfin: JellyfinClient, poster_directory: Path) -> None:
+    def __init__(
+        self,
+        jellyfin: JellyfinClient,
+        poster_directory: Path,
+        *,
+        clock: Callable[[], datetime] | None = None,
+    ) -> None:
         self.jellyfin = jellyfin
         self.poster_directory = poster_directory
         self._locks: dict[str, asyncio.Lock] = {}
+        # In-memory negative cache: source_id -> when Jellyfin last confirmed
+        # it has no image for the item (e.g. the item was deleted from
+        # Jellyfin; tana keeps the history row by design). Nothing is stored
+        # on disk, so a restart re-asks Jellyfin once per item — acceptable,
+        # and it avoids a schema change to PosterCache for a soft state.
+        self._missing: dict[str, datetime] = {}
+        self._clock = clock or (lambda: datetime.now(UTC))
 
     async def _resolve_source(
         self, source_id: str, session: AsyncSession
@@ -145,6 +160,12 @@ class PosterService:
             return "series", series_episode.series_poster_tag
         return None
 
+    def _missing_is_fresh(self, source_id: str) -> bool:
+        marked_at = self._missing.get(source_id)
+        if marked_at is None:
+            return False
+        return self._clock() - marked_at < MISSING_TTL
+
     async def get_poster(
         self, raw_source_id: str, session: AsyncSession
     ) -> tuple[bytes, str]:
@@ -167,6 +188,11 @@ class PosterService:
             except OSError:
                 pass
 
+        if self._missing_is_fresh(source_id):
+            # Jellyfin already confirmed there is no image for this item;
+            # the dashboard falls back to its "poster unavailable" block.
+            raise PosterError(404, "Poster not found")
+
         lock_key = f"{source_type}:{source_id}"
         lock = self._locks.setdefault(lock_key, asyncio.Lock())
         async with lock:
@@ -188,8 +214,15 @@ class PosterService:
                 upstream = await self.jellyfin.fetch_primary_poster(
                     source_id, image_tag
                 )
+            except JellyfinNotFoundError:
+                # No image at all in Jellyfin (e.g. the item was deleted).
+                # That is definitive — remember it so repeat page loads stop
+                # re-asking Jellyfin for the same dead item.
+                self._missing[source_id] = self._clock()
+                raise PosterError(404, "Poster not found") from None
             except JellyfinError:
                 raise PosterError(502, "Poster could not be retrieved") from None
+            self._missing.pop(source_id, None)
             normalized = await asyncio.to_thread(normalize_jpeg, upstream)
             await asyncio.to_thread(_atomic_write, path, normalized)
 
