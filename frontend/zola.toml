@@ -1,5 +1,10 @@
-base_url = "http://localhost:8000/"
+# Zola configuration for the tana dashboard.
+base_url = "/"
 title = "Tana"
 compile_sass = true
 generate_sitemap = false
 build_search_index = false
+theme = "kohaku"
+
+[extra]
+kohaku_default_theme = "coal"

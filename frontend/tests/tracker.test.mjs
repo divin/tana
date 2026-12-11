@@ -21,6 +21,8 @@ class FakeElement {
     this.value = "";
     this.textContent = "";
     this.className = "";
+    this.style = {};
+    this.title = "";
     this.classList = {
       values: new Set(),
       add: (name) => this.classList.values.add(name),
@@ -75,7 +77,7 @@ const ELEMENT_IDS = [
   "page-indicator",
   "sync-status",
   "stats-loading",
-  "theme-select",
+  "activity-months",
   "activity-grid",
   "activity-loading",
   "activity-summary",
@@ -94,7 +96,6 @@ class FakeDocument {
     this.elements = new Map(ELEMENT_IDS.map((id) => [id, new FakeElement()]));
     this.documentElement = new FakeElement("html");
     this.getElementById("kind-filter").value = "all";
-    this.getElementById("theme-select").value = "paper";
     this.getElementById("media-loading").hidden = true;
     this.getElementById("stats-loading").hidden = true;
     this.getElementById("empty-state").hidden = true;
@@ -242,49 +243,44 @@ test("initial load requests config, all-time stats, media defaults, and sync sta
   ]));
   assert.equal(document.getElementById("media-list").children.length, 1);
   assert.equal(document.getElementById("stat-movies").textContent, "1");
-  assert.equal(document.documentElement.attributes["data-theme"], "coal");
-  assert.equal(document.getElementById("theme-select").value, "coal");
-  assert.equal(document.getElementById("activity-grid").children[0].children.length, 1);
-  assert.equal(document.getElementById("activity-grid").children[0].children[0].children.length, 54);
-  assert.equal(document.getElementById("activity-grid").children[1].children.length, 7);
+  // 2025 starts on a Wednesday: 2 leading + 365 day + 4 trailing cells.
+  assert.equal(document.getElementById("activity-grid").children.length, 371);
+  assert.equal(document.getElementById("activity-months").children.length, 12);
   assert.equal(document.getElementById("activity-summary").textContent, "14 completed plays across 365 days");
   assert.match(document.getElementById("stat-movies-recent").textContent, /7 days: 1 · 30 days: 4/);
   assert.match(document.getElementById("sync-status").textContent, /Last synced/);
   assert.equal(document.getElementById("next-page").disabled, true);
 });
 
-test("activity heatmap includes zero days and applies fixed intensity levels", async () => {
+test("activity heatmap includes zero days, fixed intensity levels, and month spans", async () => {
   const fake = createDefaultFetch();
   const { document, tracker } = createHarness(fake.handler);
   await tracker.start();
 
-  const table = descendantElements(document.getElementById("activity-grid"));
-  const cells = table.filter((node) => node.tagName === "TD" && node.className.includes("activity-level"));
+  const grid = document.getElementById("activity-grid");
+  const cells = grid.children.filter(
+    (node) => node.tagName === "SPAN" && node.className.includes("activity-level"),
+  );
   assert.equal(cells.length, 365);
   assert.deepEqual(
     new Set(cells.map((cell) => cell.className)),
     new Set(Array.from({ length: 5 }, (_, level) => `activity-cell activity-level-${level}`)),
   );
   assert(cells.some((cell) => /0 completed plays/.test(cell.attributes["aria-label"])));
-  assert(cells.some((cell) => /7 completed plays/.test(cell.attributes.title)));
-});
+  assert(cells.some((cell) => /7 completed plays/.test(cell.title)));
+  // Partial weeks are filled with aria-hidden placeholder spans.
+  const placeholders = grid.children.filter((node) => node.attributes["aria-hidden"] === "true");
+  assert.equal(placeholders.length, 6);
 
-test("saved theme is restored and theme changes persist", async () => {
-  const fake = createDefaultFetch();
-  const values = new Map([["tana-theme", "dusk"]]);
-  const storage = {
-    getItem(key) { return values.get(key) ?? null; },
-    setItem(key, value) { values.set(key, value); },
-  };
-  const { document, tracker } = createHarness(fake.handler, { storage });
-  await tracker.start();
-
-  assert.equal(document.documentElement.attributes["data-theme"], "dusk");
-  assert.equal(document.getElementById("theme-select").value, "dusk");
-  document.getElementById("theme-select").value = "paper";
-  document.getElementById("theme-select").dispatch("change");
-  assert.equal(document.documentElement.attributes["data-theme"], "paper");
-  assert.equal(values.get("tana-theme"), "paper");
+  // Month labels live in the months row, each spanning its week columns.
+  const months = document.getElementById("activity-months").children;
+  assert.equal(months.length, 12);
+  for (const label of months) {
+    assert.equal(label.className, "activity-month-label");
+    assert.match(label.style.gridColumn, /^span [1-9][0-9]*$/);
+  }
+  assert.equal(months[0].textContent, "Jan");
+  assert.equal(months.at(-1).textContent, "Dec");
 });
 
 test("media cards safely render titles, posters, IMDb links, and rewatch labels", async () => {

@@ -1,8 +1,5 @@
 const PAGE_SIZE = 50;
 const DEFAULT_TIME_ZONE = "UTC";
-const DEFAULT_THEME = "coal";
-const THEMES = new Set(["paper", "dusk", "coal"]);
-const THEME_STORAGE_KEY = "tana-theme";
 
 function element(document, tag, className, text) {
   const node = document.createElement(tag);
@@ -67,7 +64,6 @@ export function createTracker({
   fetchImpl = globalThis.fetch?.bind(globalThis),
   origin = globalThis.location?.origin || "http://localhost",
   setIntervalImpl = globalThis.setInterval?.bind(globalThis),
-  storage = null,
   locale,
 } = {}) {
   if (!document) throw new TypeError("A document implementation is required");
@@ -93,8 +89,8 @@ export function createTracker({
     pageIndicator: document.getElementById("page-indicator"),
     syncStatus: document.getElementById("sync-status"),
     statsLoading: document.getElementById("stats-loading"),
-    theme: document.getElementById("theme-select"),
-    activityTable: document.getElementById("activity-grid"),
+    activityMonths: document.getElementById("activity-months"),
+    activityGrid: document.getElementById("activity-grid"),
     activityLoading: document.getElementById("activity-loading"),
     activitySummary: document.getElementById("activity-summary"),
     movies: document.getElementById("stat-movies"),
@@ -118,7 +114,6 @@ export function createTracker({
     stats: null,
     activity: null,
     syncStatus: null,
-    theme: DEFAULT_THEME,
     failures: new Set(),
     mediaRequestId: 0,
     statsRequestId: 0,
@@ -479,91 +474,83 @@ export function createTracker({
     }
   }
 
+  /**
+   * Activity heatmap: 7 rows (Mon..Sun) × week columns, like a GitHub
+   * contribution grid, with month labels on top. Builds the canonical
+   * kohaku labelled grid: a month row (JS sets each label's column span)
+   * and one cell span per day in column flow. Partial weeks get invisible
+   * placeholder spans so every day lands in its weekday row.
+   */
   function renderActivity() {
     if (!state.activity) return;
     const days = state.activity.days;
     const firstDate = new Date(`${days[0].date}T00:00:00Z`);
-    const firstRow = (firstDate.getUTCDay() + 6) % 7;
+    const firstRow = (firstDate.getUTCDay() + 6) % 7; // Monday-based rows
     const weekCount = Math.ceil((firstRow + days.length) / 7);
-    const cells = Array.from({ length: 7 }, () => Array(weekCount).fill(null));
-    const monthLabels = Array(weekCount).fill("");
+
+    // Month labels: the week column each month first appears in, then
+    // spanned up to the next month's first week (or the end of the
+    // rendered range).
+    const monthLabels = [];
     let previousMonth = "";
     for (let index = 0; index < days.length; index += 1) {
-      const dayDate = new Date(`${days[index].date}T00:00:00Z`);
       const monthKey = days[index].date.slice(0, 7);
       if (monthKey !== previousMonth) {
-        monthLabels[Math.floor((firstRow + index) / 7)] = new Intl.DateTimeFormat(
-          locale,
-          { month: "short", timeZone: "UTC" },
-        ).format(dayDate);
+        monthLabels.push({
+          week: Math.floor((firstRow + index) / 7),
+          name: new Intl.DateTimeFormat(locale, {
+            month: "short",
+            timeZone: "UTC",
+          }).format(new Date(`${days[index].date}T00:00:00Z`)),
+        });
         previousMonth = monthKey;
       }
-      const position = firstRow + index;
-      cells[position % 7][Math.floor(position / 7)] = days[index];
+    }
+    refs.activityMonths.replaceChildren();
+    for (let i = 0; i < monthLabels.length; i += 1) {
+      const nextWeek = i + 1 < monthLabels.length
+        ? monthLabels[i + 1].week
+        : weekCount;
+      const label = element(
+        document,
+        "span",
+        "activity-month-label",
+        monthLabels[i].name,
+      );
+      label.style.gridColumn = `span ${nextWeek - monthLabels[i].week}`;
+      refs.activityMonths.append(label);
     }
 
-    const tableHead = element(document, "thead");
-    const monthRow = element(document, "tr");
-    monthRow.append(element(document, "th", "activity-day-label"));
-    for (const month of monthLabels) {
-      const monthCell = element(document, "th", "activity-month-label", month);
-      monthCell.setAttribute("scope", "col");
-      monthRow.append(monthCell);
-    }
-    tableHead.append(monthRow);
+    const placeholder = () => {
+      const node = document.createElement("span");
+      node.setAttribute("aria-hidden", "true");
+      return node;
+    };
 
-    const tableBody = element(document, "tbody");
-    const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-    for (let rowIndex = 0; rowIndex < 7; rowIndex += 1) {
-      const row = element(document, "tr");
-      const dayHeader = element(document, "th", "activity-day-label", weekdays[rowIndex]);
-      dayHeader.setAttribute("scope", "row");
-      row.append(dayHeader);
-      for (const day of cells[rowIndex]) {
-        const cell = element(document, "td");
-        if (day === null) {
-          cell.setAttribute("aria-hidden", "true");
-          row.append(cell);
-          continue;
-        }
-        const level = activityLevel(day.count);
-        const label = `${formatActivityDate(day.date)}: ${day.count} completed ${day.count === 1 ? "play" : "plays"}`;
-        cell.className = `activity-cell activity-level-${level}`;
-        cell.setAttribute("title", label);
-        cell.setAttribute("aria-label", label);
-        row.append(cell);
-      }
-      tableBody.append(row);
+    // One cell span per day, in column-flow order (7 rows per week column).
+    refs.activityGrid.replaceChildren();
+    for (let row = 0; row < firstRow; row += 1) {
+      refs.activityGrid.append(placeholder());
     }
-    refs.activityTable.replaceChildren(tableHead, tableBody);
+    for (const day of days) {
+      const level = activityLevel(day.count);
+      const cell = element(
+        document,
+        "span",
+        `activity-cell activity-level-${level}`,
+      );
+      const label = `${formatActivityDate(day.date)}: ${day.count} completed ${day.count === 1 ? "play" : "plays"}`;
+      cell.title = label;
+      cell.setAttribute("aria-label", label);
+      refs.activityGrid.append(cell);
+    }
+    const trailing = (7 - ((firstRow + days.length) % 7)) % 7;
+    for (let i = 0; i < trailing; i += 1) {
+      refs.activityGrid.append(placeholder());
+    }
+
     const total = days.reduce((sum, day) => sum + day.count, 0);
     refs.activitySummary.textContent = `${formatCount(total)} completed plays across ${days.length} days`;
-  }
-
-  function applyTheme(theme, persist = true) {
-    const selected = THEMES.has(theme) ? theme : DEFAULT_THEME;
-    state.theme = selected;
-    refs.theme.value = selected;
-    document.documentElement.setAttribute("data-theme", selected);
-    if (persist && storage) {
-      try {
-        storage.setItem(THEME_STORAGE_KEY, selected);
-      } catch {
-        // Theme remains active for this page session if browser storage is unavailable.
-      }
-    }
-  }
-
-  function restoreTheme() {
-    let savedTheme = DEFAULT_THEME;
-    if (storage) {
-      try {
-        savedTheme = storage.getItem(THEME_STORAGE_KEY) || DEFAULT_THEME;
-      } catch {
-        savedTheme = DEFAULT_THEME;
-      }
-    }
-    applyTheme(savedTheme, false);
   }
 
   function renderSyncStatus() {
@@ -782,7 +769,6 @@ export function createTracker({
     refs.start.addEventListener("change", applyFilters);
     refs.end.addEventListener("change", applyFilters);
     refs.clear.addEventListener("click", clearFilters);
-    refs.theme.addEventListener("change", () => applyTheme(refs.theme.value));
     refs.retry.addEventListener("click", () => void retryFailed());
     refs.previous.addEventListener("click", previousPage);
     refs.next.addEventListener("click", nextPage);
@@ -793,7 +779,6 @@ export function createTracker({
   }
 
   async function start() {
-    restoreTheme();
     bindEvents();
     await Promise.all([
       loadConfig(),
