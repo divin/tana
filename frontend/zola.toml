@@ -8,4 +8,5 @@ theme = "kohaku"
 
 [extra]
 kohaku_default_theme = "coal"
-kohaku_hide_brand = true
+kohaku_kanji = "棚"
+kohaku_tagline = "A personal Jellyfin watch history."
