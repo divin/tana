@@ -8,3 +8,4 @@ theme = "kohaku"
 
 [extra]
 kohaku_default_theme = "coal"
+kohaku_hide_brand = true
