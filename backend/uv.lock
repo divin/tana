@@ -634,7 +634,7 @@ wheels = [
 
 [[package]]
 name = "tana"
-version = "3.1.3"
+version = "3.2.0"
 source = { editable = "." }
 dependencies = [
     { name = "aiosqlite" },
