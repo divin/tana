@@ -9,4 +9,4 @@ theme = "kohaku"
 [extra]
 kohaku_default_theme = "coal"
 kohaku_kanji = "棚"
-kohaku_tagline = "A personal Jellyfin watch history."
+kohaku_tagline = "A personal Jellyfin watch history"
